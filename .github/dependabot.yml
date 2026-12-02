@@ -1,0 +1,16 @@
+# Wave 5 (2026-12-02 security triage): Dependabot SECURITY updates only.
+# open-pull-requests-limit: 0 turns off routine version-update PRs; security
+# updates still open, grouped into one PR per directory so a backlog of alerts
+# arrives as a reviewable PR instead of dozens.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
