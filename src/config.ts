@@ -21,7 +21,13 @@ export interface L4SupportInit {
   apiBase: string;
   /** Host supplies the caller's JWT. */
   getToken?: TokenProvider;
-  /** Which tabs to enable. Default: Help / My Support / Roadmap, with Support selected first. */
+  /**
+   * Which capability modules the host wants shown. The widget renders the ones
+   * the session grants, in this order. Omitted: everything the session grants.
+   * An empty or invalid list renders nothing.
+   */
+  modules?: Array<'help' | 'support' | 'roadmap'>;
+  /** Deprecated alias for `modules`, used only when `modules` is not set. */
   tabs?: Array<'help' | 'support' | 'roadmap'>;
   theme?: { accent?: string; mode?: 'light' | 'dark' | 'auto' };
   launcher?: { enabled?: boolean; position?: 'br' | 'bl' };
@@ -49,6 +55,7 @@ export interface NormalizedConfig {
   productLabel: string;
   apiBase: string;
   getToken: TokenProvider;
+  /** Modules the host asked for (all known modules when it asked for none). Rendered = these ∩ session grants. */
   tabs: SupportTabId[];
   theme: {
     accent: string;
@@ -97,11 +104,17 @@ function normalizeApiBase(apiBase: string): string {
   }
 }
 
-function normalizeTabs(tabs: L4SupportInit['tabs']): SupportTabId[] {
-  if (!tabs) return DEFAULT_TABS;
-  const unique = tabs.filter((tab, index) => tabs.indexOf(tab) === index);
-  const valid = unique.filter((tab): tab is SupportTabId => ALL_TABS.has(tab));
-  return valid.length > 0 ? valid : DEFAULT_TABS;
+/** No request means every known module (still subject to the session's grants). Never falls back on a bad list. */
+function normalizeModules(requested: unknown): SupportTabId[] {
+  if (requested === undefined || requested === null) return DEFAULT_TABS;
+  if (!Array.isArray(requested)) return [];
+  const valid = requested.filter((tab): tab is SupportTabId => ALL_TABS.has(tab));
+  return valid.filter((tab, index) => valid.indexOf(tab) === index);
+}
+
+/** Rendered modules: the host's request, in its order, limited to what the session granted. */
+export function resolveModules(requested: readonly SupportTabId[], granted: readonly string[]): SupportTabId[] {
+  return requested.filter((tab) => granted.includes(tab));
 }
 
 export function normalizeConfig(opts: L4SupportInit, fallbackTokenProvider?: TokenProvider | null): NormalizedConfig {
@@ -127,7 +140,7 @@ export function normalizeConfig(opts: L4SupportInit, fallbackTokenProvider?: Tok
     productLabel,
     apiBase,
     getToken,
-    tabs: normalizeTabs(opts.tabs),
+    tabs: normalizeModules(opts.modules ?? opts.tabs),
     theme: { accent, mode },
     launcher: {
       enabled: opts.launcher?.enabled !== false,
