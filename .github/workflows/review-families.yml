@@ -1,0 +1,94 @@
+name: Review Families
+
+# Publishes the commit status "Two other-family approvals" on the PR head (Jose, 2026-12-18,
+# "Change the rule"; one approval since R62): success when an approval at the exact head stands
+# from at least one model family other than the families that built the PR
+# (.github/scripts/review-families.mjs). It is the gate that replaces the ruleset's human-only
+# "extra approval for unattributed changes", so a builder push needs one other-family approval
+# and no human. The status keeps its historical name because the ruleset pins it.
+#
+# A commit STATUS, not this job's check-run, is the required context: a status is
+# last-write-wins per SHA, so the early honest failure (no approvals yet) is replaced by the
+# later success. Each check-run would stand on its own (agencyhub ISS-2026-1928). The job
+# exits 0 when the gate is merely unmet and fails only when the evaluation itself errors.
+#
+# Everything here runs the default branch's code with a write token, never the PR's code, so a
+# PR cannot change the evaluator or this publisher to approve itself. pull_request_target covers
+# PR updates. Review events arrive through workflow_run after Review Families trigger completes,
+# because a pull_request_review run on a fork or Dependabot PR only gets a read-only token
+# (Codex review of #300). The trigger run carries nothing trusted: its head SHA is only used to
+# find the open PRs at that head, and the verdict is read from the API.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+  workflow_run:
+    workflows: [Review Families trigger]
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: review-families-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+  cancel-in-progress: true
+
+jobs:
+  review-families:
+    name: Review families evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Publish other-family approval state on the PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$PR_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::Invalid head SHA: $PR_HEAD_SHA"; exit 2; fi
+          # Every open PR whose head is exactly this SHA, on both event paths: the status belongs
+          # to the commit, so it must hold for all of them (Codex review of #300). A closed PR
+          # is not listed, so nothing is published for it; closing one re-evaluates any other
+          # open PR at the same head, which could otherwise keep the closed PR's failure.
+          prs="$(gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate \
+            --jq ".[] | select(.head.sha == \"$PR_HEAD_SHA\") | .number")"
+          if [[ -z "$prs" ]]; then echo "No open PR has head $PR_HEAD_SHA; nothing to evaluate"; exit 0; fi
+          context="Two other-family approvals"
+          publish() {
+            local attempt
+            for attempt in 1 2 3; do
+              if gh api -X POST "repos/$REPO/statuses/$PR_HEAD_SHA" -f "state=$1" -f "context=$context" \
+                  -f "description=$2" -f "target_url=$TARGET_URL" >/dev/null; then
+                return 0
+              fi
+              sleep $(( attempt * 2 ))
+            done
+            echo "::error::Could not publish '$context'=$1 on $PR_HEAD_SHA"
+            return 1
+          }
+          # Invalidate any earlier verdict on this SHA before evaluating.
+          publish pending "Evaluating approvals at ${PR_HEAD_SHA:0:8}"
+          # The status is per SHA, so with several open PRs at one head it is success only when
+          # every one of them passes.
+          state=success
+          for PR in $prs; do
+            rc=0
+            message="$(PR="$PR" node .github/scripts/review-families.mjs)" || rc=$?
+            echo "PR #$PR: $message"
+            case "$rc" in
+              0) [[ "$state" == success ]] && summary="$message" ;;
+              1) if [[ "$state" == success ]]; then state=failure; summary="$message"; fi ;;
+              *) publish error "Evaluation failed at ${PR_HEAD_SHA:0:8}"; exit "$rc" ;;
+            esac
+          done
+          # Status descriptions are capped at 140 characters.
+          publish "$state" "${summary:0:140}"

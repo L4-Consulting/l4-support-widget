@@ -31,7 +31,7 @@ jobs:
         run: npm run lint
 
       - name: Unit tests
-        run: npm test
+        run: npm test && node --test .github/scripts/review-families.test.mjs
 
       - name: Build (global IIFE + ESM)
         run: npm run build:only

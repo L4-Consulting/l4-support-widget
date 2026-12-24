@@ -1,0 +1,22 @@
+name: Review Families trigger
+
+# Does nothing itself. A review event on a fork or Dependabot PR gets a read-only token,
+# so it cannot publish the "Two other-family approvals" status. The completion of this run
+# starts Review Families through workflow_run, which runs the default branch's code with a
+# write token and evaluates the PR from the API. Nothing from this run is trusted.
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed, edited]
+
+permissions: {}
+
+jobs:
+  trigger:
+    name: Review families trigger
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - env:
+          PR: ${{ github.event.pull_request.number }}
+        run: echo "Review on PR $PR; Review Families publishes the status"
