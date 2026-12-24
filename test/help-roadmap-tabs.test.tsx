@@ -8,6 +8,7 @@ import { TabStateContext } from '../src/tab-state';
 import { HelpTab } from '../src/tabs/HelpTab';
 import { RoadmapTab } from '../src/tabs/RoadmapTab';
 import { groupRoadmapItems } from '../src/tabs/roadmap-groups';
+import { clientSessionFixture } from './fixtures/client-session';
 
 const apiBase = 'https://api.example.test';
 const server = setupServer();
@@ -141,6 +142,7 @@ describe('HelpTab', () => {
     server.use(
       http.get(`${apiBase}/api/client/docs/search`, () => HttpResponse.json({ results: [] })),
       http.get(`${apiBase}/api/client/support/cases`, () => HttpResponse.json({ cases: [] })),
+      sessionHandler(),
     );
     const host = document.createElement('div');
     const shadowRoot = host.attachShadow({ mode: 'open' });
@@ -155,7 +157,7 @@ describe('HelpTab', () => {
     };
 
     render(<App config={init} openSignal={1} shadowRoot={shadowRoot} portalContainer={portalContainer} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Help' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Help' }));
     fireEvent.change(screen.getByLabelText('Search help articles'), { target: { value: 'refund problem' } });
     await waitForDebounce();
     await screen.findByText('No help articles yet');
@@ -210,6 +212,7 @@ describe('App tab keyboard navigation', () => {
     server.use(
       http.get(`${apiBase}/api/client/support/cases`, () => HttpResponse.json({ cases: [] })),
       http.get(`${apiBase}/api/client/roadmap`, () => HttpResponse.json({ items: [] })),
+      sessionHandler(),
     );
     const host = document.createElement('div');
     const shadowRoot = host.attachShadow({ mode: 'open' });
@@ -217,7 +220,7 @@ describe('App tab keyboard navigation', () => {
     document.body.appendChild(portalContainer);
     render(<App config={{ productKey: 'civickit', apiBase, getToken: () => 'tok' }} openSignal={1} shadowRoot={shadowRoot} portalContainer={portalContainer} />);
 
-    const supportTab = screen.getByRole('tab', { name: 'My Support' });
+    const supportTab = await screen.findByRole('tab', { name: 'My Support' });
     supportTab.focus();
     fireEvent.keyDown(supportTab, { key: 'ArrowRight' });
     const roadmapTab = screen.getByRole('tab', { name: 'Roadmap' });
@@ -232,6 +235,10 @@ describe('App tab keyboard navigation', () => {
     expect(screen.getByRole('tab', { name: 'Help' }).getAttribute('aria-selected')).toBe('true');
   });
 });
+
+function sessionHandler() {
+  return http.get(`${apiBase}/api/client/session`, () => HttpResponse.json(clientSessionFixture));
+}
 
 function roadmapItem(id: string, title: string, status: string, quarter: string) {
   return {

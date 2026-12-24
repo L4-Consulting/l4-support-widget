@@ -8,8 +8,10 @@ import type {
   DocsSearchResponse,
   ListCasesResponse,
   RoadmapResponse,
+  SessionResponse,
   SubmitCsatBody,
 } from './types';
+import { isSessionResponse, SESSION_CONTRACT_VERSION } from './types';
 import { emitEvent, type NormalizedConfig, type WidgetEvent } from '../config';
 import { strings } from '../strings';
 
@@ -75,6 +77,7 @@ export class ConflictError extends Error {
 
 export class ApiClient {
   #config: NormalizedConfig;
+  private sessionRequest?: Promise<SessionResponse>;
 
   constructor(config: NormalizedConfig) {
     this.#config = config;
@@ -119,6 +122,25 @@ export class ApiClient {
 
   getRoadmap(): Promise<RoadmapResponse> {
     return this.#request<RoadmapResponse>('/api/client/roadmap');
+  }
+
+  /**
+   * `GET /api/client/session`, cached for this client once it succeeds. One
+   * refetch on a 401 (fresh token), no retry on network or 5xx failures. A
+   * payload that does not match the contract throws.
+   */
+  getSession(): Promise<SessionResponse> {
+    this.sessionRequest ??= this.#request<unknown>('/api/client/session', {}, { retriedServer: true }).then((session) => {
+      if (!isSessionResponse(session)) throw new ServerError();
+      if (parseInt(session.contract_version) !== parseInt(SESSION_CONTRACT_VERSION)) {
+        console.warn(`L4 support widget: unexpected session contract ${session.contract_version}`);
+      }
+      return session;
+    });
+    this.sessionRequest.catch(() => {
+      this.sessionRequest = undefined;
+    });
+    return this.sessionRequest;
   }
 
   async #request<T>(

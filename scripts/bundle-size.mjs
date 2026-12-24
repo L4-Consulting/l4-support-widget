@@ -8,7 +8,10 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // Measured after restoring CSAT: 65.095703 KB gzip. Rounded up to 66 KB,
 // leaving 0.904297 KB (926 bytes) of deliberate headroom.
-const BUDGET_KB = 66;
+// ISS-2026-0992 (GET /session capability contract): main at 7a2ea82 measured
+// 67,226 gzip bytes (358 bytes under 66 KB); the session change measured 67,654,
+// 70 bytes over. Raised to 67 KB, leaving 954 bytes of headroom.
+const BUDGET_KB = 67;
 const bundlePath = resolve(__dirname, '..', 'dist', 'l4-support-widget.js');
 
 if (!existsSync(bundlePath)) {

@@ -19,6 +19,7 @@ export class L4SupportElement extends HTMLElement {
   #mount: HTMLDivElement | null = null;
   #portalContainer: HTMLDivElement | null = null;
   #config: L4SupportInit | null = null;
+  #attributeConfig: L4SupportInit | null = null;
   #openSignal = 0;
 
   connectedCallback(): void {
@@ -93,7 +94,11 @@ export class L4SupportElement extends HTMLElement {
     const apiBase = this.getAttribute('api-base');
     const getToken = getStoredTokenProvider() ?? undefined;
     if (!productKey || !apiBase || !getToken) return null;
-    return { productKey, productLabel, apiBase, getToken };
+    // Reuse the previous object when nothing changed, so open() keeps the API client and its session.
+    const last = this.#attributeConfig;
+    if (last?.productKey === productKey && last.productLabel === productLabel && last.apiBase === apiBase
+      && last.getToken === getToken) return last;
+    return (this.#attributeConfig = { productKey, productLabel, apiBase, getToken });
   }
 }
 

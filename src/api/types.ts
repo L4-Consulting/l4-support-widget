@@ -169,3 +169,65 @@ export interface DocsSearchResponse {
 export interface DocArticleResponse {
   article: DocArticle;
 }
+
+/**
+ * Capability contract version the widget was built against. A different major
+ * version is logged, never treated as fatal.
+ */
+export const SESSION_CONTRACT_VERSION = '0.2.0';
+
+/** The authenticated subject a support session belongs to. */
+export interface SessionSubject {
+  tenant_id: string;
+  company_id: string;
+  contact_id: string;
+  product_key: string;
+  instance_id: string;
+  product_tenant_id: string;
+  product_user_id: string;
+  origin_native_role: string;
+}
+
+/**
+ * Response from `GET /api/client/session` (l4-cos api/src/routes/client-session.js).
+ * `modules` is what the widget may render; `capabilities` is the raw grant list.
+ */
+export interface SessionResponse {
+  contract_version: string;
+  subject: SessionSubject;
+  capabilities: string[];
+  modules: string[];
+}
+
+type KeyMap<T> = { readonly [K in keyof T]-?: true };
+
+/** Runtime key lists, tied to the interfaces above by the compiler. Used by the contract-drift test. */
+export const SESSION_RESPONSE_KEYS: KeyMap<SessionResponse> = {
+  contract_version: true,
+  subject: true,
+  capabilities: true,
+  modules: true,
+};
+
+export const SESSION_SUBJECT_KEYS: KeyMap<SessionSubject> = {
+  tenant_id: true,
+  company_id: true,
+  contact_id: true,
+  product_key: true,
+  instance_id: true,
+  product_tenant_id: true,
+  product_user_id: true,
+  origin_native_role: true,
+};
+
+/**
+ * Guard for the fields the widget acts on. Anything that fails it is treated as
+ * no session. The full shape is pinned by test/session-contract.test.ts.
+ */
+export function isSessionResponse(value: unknown): value is SessionResponse {
+  const record = (value ?? {}) as Partial<Record<keyof SessionResponse, unknown>>;
+  return typeof record.contract_version === 'string'
+    && Array.isArray(record.capabilities)
+    && Array.isArray(record.modules)
+    && record.modules.every((module) => typeof module === 'string');
+}

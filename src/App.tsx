@@ -11,7 +11,15 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
-import { ConfigContext, emitEvent, normalizeConfig, type L4SupportInit, type NormalizedConfig } from './config';
+import {
+  ConfigContext,
+  emitEvent,
+  normalizeConfig,
+  resolveModules,
+  type L4SupportInit,
+  type NormalizedConfig,
+  type SupportTabId,
+} from './config';
 import { createShadowFocusTrap, type ShadowFocusTrap } from './focus-trap';
 import { ShadowPortal } from './portal';
 import { strings } from './strings';
@@ -44,10 +52,29 @@ function WidgetApp({ config: rawConfig, openSignal, shadowRoot, portalContainer 
   const api = useMemo(() => new ApiClient(config), [config]);
   const [open, setOpen] = useState(false);
   const [hasUnread, setHasUnread] = useState(false);
+  // Granted modules for this api: undefined while loading, null when the session is unavailable.
+  const [session, setSession] = useState<{ api: ApiClient; granted: string[] | null } | null>(null);
+  const granted = session?.api === api ? session.granted : undefined;
+  const requested = config.tabs;
+  const hasRequest = requested.length > 0;
+  const rendered = useMemo(() => (granted ? resolveModules(requested, granted) : []), [requested, granted]);
 
   useEffect(() => {
     if (openSignal > 0) setOpen(true);
   }, [openSignal]);
+
+  // Fetched on open, never at init. ApiClient caches a success; a failure is retried on the next open only.
+  useEffect(() => {
+    if (!open || !hasRequest) return;
+    let alive = true;
+    api.getSession().then(
+      (response) => alive && setSession({ api, granted: response.modules }),
+      () => alive && setSession({ api, granted: null }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api, hasRequest, open]);
 
   useEffect(() => {
     if (!config.launcher.enabled || !config.tabs.includes('support')) {
@@ -112,9 +139,17 @@ function WidgetApp({ config: rawConfig, openSignal, shadowRoot, portalContainer 
         data-l4-theme={config.theme.mode}
         data-l4-app
       >
-        {config.launcher.enabled ? <Launcher config={config} hasUnread={hasUnread} onOpen={openPanel} /> : null}
-        {open ? (
-          <PanelPortal config={config} shadowRoot={shadowRoot} portalContainer={portalContainer} onClose={closePanel} />
+        {/* An empty or invalid module request renders nothing at all. */}
+        {hasRequest && config.launcher.enabled ? <Launcher config={config} hasUnread={hasUnread} onOpen={openPanel} /> : null}
+        {hasRequest && open ? (
+          <PanelPortal
+            config={config}
+            activeTabs={rendered}
+            sessionState={granted === undefined ? 'loading' : granted ? 'ready' : 'unavailable'}
+            shadowRoot={shadowRoot}
+            portalContainer={portalContainer}
+            onClose={closePanel}
+          />
         ) : null}
       </div>
     </ConfigContext.Provider>
@@ -150,18 +185,21 @@ function Launcher({
 
 function PanelPortal({
   config,
+  activeTabs,
+  sessionState,
   shadowRoot,
   portalContainer,
   onClose,
 }: {
   config: NormalizedConfig;
+  activeTabs: SupportTabId[];
+  sessionState: 'loading' | 'ready' | 'unavailable';
   shadowRoot: ShadowRoot;
   portalContainer: HTMLElement;
   onClose: () => void;
 }): JSX.Element {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const trapRef = useRef<ShadowFocusTrap | null>(null);
-  const activeTabs = config.tabs;
   const initialTab = activeTabs.includes('support') ? 'support' : (activeTabs[0] ?? 'support');
   const [activeTab, setActiveTab] = useState<'help' | 'support' | 'roadmap'>(initialTab);
   const [supportDraftSubject, setSupportDraftSubject] = useState('');
@@ -266,13 +304,20 @@ function PanelPortal({
               </button>
             ))}
           </nav>
-          <TabStateContext.Provider value={tabState}>
-            <main className="l4-panel-main" role="tabpanel" id={`l4-panel-${activeTab}`} aria-labelledby={`l4-tab-${activeTab}`}>
-              {activeTab === 'help' ? <HelpTab supportEnabled={activeTabs.includes('support')} /> : null}
-              {activeTab === 'support' ? <SupportTab /> : null}
-              {activeTab === 'roadmap' ? <RoadmapTab /> : null}
-            </main>
-          </TabStateContext.Provider>
+          {activeTabs.length === 0 ? (
+            <p className="l4-state-message" data-l4-session-state={sessionState} role="status">
+              {sessionState === 'loading' ? strings.sessionLoading : sessionState === 'ready' ? strings.notEnabled : strings.genericError}
+            </p>
+          ) : null}
+          {activeTabs.includes(activeTab) ? (
+            <TabStateContext.Provider value={tabState}>
+              <main className="l4-panel-main" role="tabpanel" id={`l4-panel-${activeTab}`} aria-labelledby={`l4-tab-${activeTab}`}>
+                {activeTab === 'help' ? <HelpTab supportEnabled={activeTabs.includes('support')} /> : null}
+                {activeTab === 'support' ? <SupportTab /> : null}
+                {activeTab === 'roadmap' ? <RoadmapTab /> : null}
+              </main>
+            </TabStateContext.Provider>
+          ) : null}
         </section>
       </div>
     </ShadowPortal>

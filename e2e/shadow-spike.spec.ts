@@ -1,6 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
+import { clientSessionFixture } from '../test/fixtures/client-session';
 
 async function mockSupportApi(page: Page) {
+  await page.route('https://api.l4consulting.net/api/client/session', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(clientSessionFixture),
+    });
+  });
   await page.route('https://api.l4consulting.net/api/client/support/cases', async (route) => {
     await route.fulfill({
       status: 200,

@@ -85,6 +85,7 @@ export const strings = {
   roadmapStatusDeferred: 'Deferred',
   roadmapStatusCancelled: 'Cancelled',
   roadmapStatusOther: 'Other',
+  sessionLoading: 'Loading...',
   genericError: 'Support is temporarily unavailable.',
   sessionExpired: 'Your support session has expired.',
   notEnabled: "Support isn't enabled for your account.",
