@@ -286,23 +286,38 @@ test('shadow-aware focus trap cycles inside the panel and Escape closes it', asy
   await expect.poll(() => shadowEval(page, (root) => Boolean(root.querySelector('[data-l4-panel]')))).toBe(false);
 });
 
-test('document-head font face loads and applies inside the shadow-rendered widget', async ({ page }) => {
+test('CivicKit embed exposes the public API and loads only local Plex fonts', async ({ page }) => {
+  const googleRequests: string[] = [];
+  const fontUrls: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'font') fontUrls.push(request.url());
+  });
+  await page.route(/^https?:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) => {
+    googleRequests.push(route.request().url());
+    return route.abort();
+  });
   await waitForWidget(page);
 
-  const font = await page.evaluate(() => {
-    const fontLink = document.head.querySelector<HTMLLinkElement>('#l4-support-widget-fonts');
-    const root = document.querySelector('l4-support-widget')?.shadowRoot;
-    const launcher = root?.querySelector<HTMLElement>('[data-l4-launcher]');
-    if (!launcher) throw new Error('missing launcher');
-    return {
-      hasHeadFontLink: Boolean(fontLink),
-      fontHref: fontLink?.href,
-      widgetFontFamily: getComputedStyle(launcher).fontFamily,
-    };
+  const api = await page.evaluate(() =>
+    Object.fromEntries(Object.entries(window.L4Support).map(([key, value]) => [key, typeof value])),
+  );
+  expect(api).toEqual({
+    destroy: 'function',
+    init: 'function',
+    open: 'function',
+    setTokenProvider: 'function',
+    version: 'string',
   });
 
-  expect(font.hasHeadFontLink).toBe(true);
-  expect(font.fontHref).toContain('IBM+Plex+Sans');
-  expect(font.fontHref).toContain('IBM+Plex+Mono');
-  expect(font.widgetFontFamily).toContain('IBM Plex Sans');
+  const loaded = await page.evaluate(async () => {
+    const faces = Array.from(document.fonts).filter((face) => face.family.includes('IBM Plex'));
+    await Promise.all(faces.map((face) => face.load()));
+    return faces.length;
+  });
+  expect(googleRequests).toEqual([]);
+  expect(loaded).toBe(6);
+  const base = new URL('/dist/l4-support-widget-fonts/', page.url()).href;
+  expect(fontUrls).toHaveLength(6);
+  expect(fontUrls.every((url) => url.startsWith(base) && url.endsWith('.woff2'))).toBe(true);
+  await expect(page.locator('[data-l4-launcher]')).toHaveCSS('font-family', /IBM Plex Sans/);
 });
