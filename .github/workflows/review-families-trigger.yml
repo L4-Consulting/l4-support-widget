@@ -1,11 +1,13 @@
 name: Review Families trigger
 
-# Does nothing itself. A review event on a fork or Dependabot PR gets a read-only token,
-# so it cannot publish the "Two other-family approvals" status. The completion of this run
-# starts Review Families through workflow_run, which runs the default branch's code with a
-# write token and evaluates the PR from the API. Nothing from this run is trusted.
+# Does nothing itself. l4-support-widget is public, where GitHub blocks pull_request_target,
+# so every PR update and review event starts this read-only no-op instead. Its completion starts
+# Review Families through workflow_run, which runs the default branch's code with a write token
+# and evaluates the PR from the API. Nothing from this run is trusted.
 
 on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, closed]
   pull_request_review:
     types: [submitted, dismissed, edited]
 

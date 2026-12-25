@@ -13,15 +13,13 @@ name: Review Families
 # exits 0 when the gate is merely unmet and fails only when the evaluation itself errors.
 #
 # Everything here runs the default branch's code with a write token, never the PR's code, so a
-# PR cannot change the evaluator or this publisher to approve itself. pull_request_target covers
-# PR updates. Review events arrive through workflow_run after Review Families trigger completes,
-# because a pull_request_review run on a fork or Dependabot PR only gets a read-only token
-# (Codex review of #300). The trigger run carries nothing trusted: its head SHA is only used to
-# find the open PRs at that head, and the verdict is read from the API.
+# PR cannot change the evaluator or this publisher to approve itself. Every PR update and review
+# event arrives through workflow_run after Review Families trigger completes. That indirection is
+# required because l4-support-widget is public and GitHub blocks pull_request_target there; the
+# trigger carries nothing trusted and uses its head SHA only to find the open PRs for this API
+# evaluation.
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review, closed]
   workflow_run:
     workflows: [Review Families trigger]
     types: [completed]
