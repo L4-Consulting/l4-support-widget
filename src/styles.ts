@@ -7,8 +7,24 @@ export interface StyleInjectionResult {
   cssText: string;
 }
 
-const FONT_LINK_ID = 'l4-support-widget-fonts';
-const FONT_HREF = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap';
+const FONT_STYLE_ID = 'l4-support-widget-fonts';
+
+// Skip Vite's library-mode inlining here. The emitted ESM keeps literal URLs
+// so the consuming app's Vite build can fingerprint and copy each font.
+function face(family: string, weight: number, url: URL): string {
+  return `@font-face { font-family: "IBM Plex ${family}"; font-style: normal;
+    font-display: swap; font-weight: ${weight}; src: url("${url.href}") format("woff2"); }`;
+}
+
+const fontFaces = [
+  face('Sans', 400, new URL('../public/l4-support-widget-fonts/ibm-plex-sans-latin-400-normal.woff2', import.meta.url)),
+  face('Sans', 500, new URL('../public/l4-support-widget-fonts/ibm-plex-sans-latin-500-normal.woff2', import.meta.url)),
+  face('Sans', 600, new URL('../public/l4-support-widget-fonts/ibm-plex-sans-latin-600-normal.woff2', import.meta.url)),
+  face('Sans', 700, new URL('../public/l4-support-widget-fonts/ibm-plex-sans-latin-700-normal.woff2', import.meta.url)),
+  face('Mono', 400, new URL('../public/l4-support-widget-fonts/ibm-plex-mono-latin-400-normal.woff2', import.meta.url)),
+  face('Mono', 500, new URL('../public/l4-support-widget-fonts/ibm-plex-mono-latin-500-normal.woff2', import.meta.url)),
+].join('\n');
+
 let sharedSheet: CSSStyleSheet | null = null;
 
 function supportsConstructableStyleSheets(shadowRoot: ShadowRoot): boolean {
@@ -19,22 +35,21 @@ function supportsConstructableStyleSheets(shadowRoot: ShadowRoot): boolean {
   );
 }
 
-export function injectDocumentFonts(doc: Document = document): HTMLLinkElement | null {
+export function injectDocumentFonts(doc: Document = document): HTMLStyleElement | null {
   if (typeof doc === 'undefined') return null;
 
-  const existing = doc.getElementById(FONT_LINK_ID);
-  if (existing instanceof HTMLLinkElement) return existing;
+  const existing = doc.getElementById(FONT_STYLE_ID);
+  if (existing instanceof HTMLStyleElement) return existing;
 
-  const link = doc.createElement('link');
-  link.id = FONT_LINK_ID;
-  link.rel = 'stylesheet';
-  link.href = FONT_HREF;
-  doc.head.appendChild(link);
-  return link;
+  const style = doc.createElement('style');
+  style.id = FONT_STYLE_ID;
+  style.textContent = fontFaces;
+  doc.head.appendChild(style);
+  return style;
 }
 
 export function removeDocumentFonts(doc: Document = document): void {
-  doc.getElementById(FONT_LINK_ID)?.remove();
+  doc.getElementById(FONT_STYLE_ID)?.remove();
 }
 
 export function injectWidgetStyles(

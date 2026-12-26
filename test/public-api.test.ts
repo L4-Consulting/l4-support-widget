@@ -43,6 +43,12 @@ describe('public API', () => {
     expect(getTokenProvider()).toBe(fn);
   });
 
+  it('destroy releases a registered provider even before init', () => {
+    setTokenProvider(() => null);
+    destroy();
+    expect(getTokenProvider()).toBeNull();
+  });
+
   it('surfaces clear config errors without mounting', () => {
     const events: unknown[] = [];
     act(() => {
@@ -127,6 +133,7 @@ describe('public API', () => {
     expect(document.querySelector(ELEMENT_NAME)).toBeNull();
     expect(document.head.querySelector('#l4-support-widget-fonts')).toBeNull();
     expect(getConfig()).toBeNull();
+    expect(getTokenProvider()).toBeNull();
   });
 
   it('root error boundary renders fallback UI instead of crashing the host page', () => {

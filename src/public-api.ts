@@ -1,7 +1,7 @@
 import { ELEMENT_NAME, registerElement } from './element';
 import { ConfigError, normalizeConfig, type L4SupportInit, type TokenProvider } from './config';
 import { removeDocumentFonts } from './styles';
-import { getStoredTokenProvider, setStoredTokenProvider } from './token-provider';
+import { clearStoredTokenProvider, getStoredTokenProvider, setStoredTokenProvider } from './token-provider';
 import { version } from './version';
 
 let lastConfig: L4SupportInit | null = null;
@@ -71,6 +71,7 @@ export function open(): void {
 }
 
 export function destroy(): void {
+  clearStoredTokenProvider();
   if (typeof document === 'undefined') return;
   document.querySelectorAll(ELEMENT_NAME).forEach((el) => el.remove());
   removeDocumentFonts(document);
