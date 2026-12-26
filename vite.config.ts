@@ -32,6 +32,7 @@ export default defineConfig(({ mode }) => {
   if (isGlobal) {
     // IIFE — bundles React, side-effectful standalone <script> entry.
     return {
+      base: './',
       plugins: [react(), tailwindcss()],
       define: {
         'process.env.NODE_ENV': JSON.stringify('production'),
@@ -51,6 +52,7 @@ export default defineConfig(({ mode }) => {
 
   // ESM — side-effect-free, React external. Runs second so it must not wipe dist/.
   return {
+    base: './',
     plugins: [react(), tailwindcss()],
     define: {
       ...VERSION_DEFINE,

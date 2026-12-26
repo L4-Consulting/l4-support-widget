@@ -1,4 +1,3 @@
-import fontFaces from './fonts.css?raw';
 import cssText from './styles.css?inline';
 
 export type StyleInjectionMode = 'adoptedStyleSheets' | 'style';
@@ -9,9 +8,23 @@ export interface StyleInjectionResult {
 }
 
 const FONT_STYLE_ID = 'l4-support-widget-fonts';
-// Resolve from the bundle, even when the embedding page lives elsewhere.
-const bundleUrl = import.meta.url;
-const fontBase = new URL('.', bundleUrl).href;
+
+// Skip Vite's library-mode inlining here. The emitted ESM keeps literal URLs
+// so the consuming app's Vite build can fingerprint and copy each font.
+function face(family: string, weight: number, url: URL): string {
+  return `@font-face { font-family: "IBM Plex ${family}"; font-style: normal;
+    font-display: swap; font-weight: ${weight}; src: url("${url.href}") format("woff2"); }`;
+}
+
+const fontFaces = [
+  face('Sans', 400, new URL('../public/l4-support-widget-fonts/ibm-plex-sans-latin-400-normal.woff2', import.meta.url)),
+  face('Sans', 500, new URL('../public/l4-support-widget-fonts/ibm-plex-sans-latin-500-normal.woff2', import.meta.url)),
+  face('Sans', 600, new URL('../public/l4-support-widget-fonts/ibm-plex-sans-latin-600-normal.woff2', import.meta.url)),
+  face('Sans', 700, new URL('../public/l4-support-widget-fonts/ibm-plex-sans-latin-700-normal.woff2', import.meta.url)),
+  face('Mono', 400, new URL('../public/l4-support-widget-fonts/ibm-plex-mono-latin-400-normal.woff2', import.meta.url)),
+  face('Mono', 500, new URL('../public/l4-support-widget-fonts/ibm-plex-mono-latin-500-normal.woff2', import.meta.url)),
+].join('\n');
+
 let sharedSheet: CSSStyleSheet | null = null;
 
 function supportsConstructableStyleSheets(shadowRoot: ShadowRoot): boolean {
@@ -30,7 +43,7 @@ export function injectDocumentFonts(doc: Document = document): HTMLStyleElement 
 
   const style = doc.createElement('style');
   style.id = FONT_STYLE_ID;
-  style.textContent = fontFaces.replaceAll('__L4_ASSET_BASE__', () => fontBase);
+  style.textContent = fontFaces;
   doc.head.appendChild(style);
   return style;
 }
